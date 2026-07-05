@@ -1,24 +1,542 @@
-// Import the functions you need from the SDKs you need
-import { initializeApp } from "firebase/app";
-import { getAnalytics } from "firebase/analytics";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>LIVE QUIZ · Etika AI</title>
+  
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+  
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Roboto,sans-serif; }
+    body { background:#0f1421; min-height:100vh; display:flex; justify-content:center; align-items:center; padding:16px; }
+    .container { max-width:1500px; width:100%; background:#1a1f2f; border-radius:40px; padding:24px 28px 32px; box-shadow:0 25px 50px -8px rgba(0,0,0,0.8); border:1px solid rgba(255,255,255,0.06); }
+    
+    #loginScreen { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:60vh; text-align:center; }
+    #loginScreen h1 { color:#f0f4ff; font-size:2.8rem; margin-bottom:12px; }
+    #loginScreen h1 i { color:#f7c948; }
+    #loginScreen p { color:#b6c8e6; font-size:1.2rem; margin-bottom:30px; }
+    #loginScreen .login-box { background:#222a3e; padding:40px 50px; border-radius:32px; border:1px solid #323d5a; max-width:450px; width:100%; }
+    #loginScreen .login-box label { color:#d6e2ff; font-weight:500; display:block; text-align:left; margin-bottom:8px; font-size:1rem; }
+    #loginScreen .login-box input { width:100%; padding:14px 20px; border-radius:60px; border:2px solid #2f3a5a; background:#141c2e; color:white; font-size:1.1rem; outline:none; }
+    #loginScreen .login-box input:focus { border-color:#f7c948; box-shadow:0 0 0 3px #f7c94833; }
+    #loginScreen .login-box input::placeholder { color:#6a7fa0; }
+    #loginScreen .login-box .btn-start { margin-top:20px; width:100%; background:#f7c948; color:#141b2b; border:none; padding:14px; border-radius:60px; font-weight:700; font-size:1.2rem; cursor:pointer; box-shadow:0 6px 0 #a07f2a; }
+    #loginScreen .login-box .btn-start:active { transform:translateY(4px); box-shadow:0 2px 0 #a07f2a; }
+    #loginError { color:#f87171; font-size:0.9rem; margin-top:10px; display:none; }
 
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
-  apiKey: "AIzaSyCx86wbDxKlT1XUVa-oltilVdGDcvXxzu4",
-  authDomain: "etika-ai-test.firebaseapp.com",
-  projectId: "etika-ai-test",
-  storageBucket: "etika-ai-test.firebasestorage.app",
-  messagingSenderId: "362169095296",
-  appId: "1:362169095296:web:13dd4e1fcf237bbdb04265",
-  measurementId: "G-8GJXWZHRXD"
-};
+    #mainQuiz { display:none; }
+    .header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:24px; gap:16px; }
+    .header h1 { color:#f0f4ff; font-weight:600; font-size:1.9rem; display:flex; align-items:center; gap:12px; }
+    .header h1 i { color:#f7c948; font-size:2rem; }
+    .quiz-meta { display:flex; align-items:center; gap:20px; color:#b6c8e6; background:#282f44; padding:10px 20px; border-radius:60px; font-weight:500; font-size:1rem; flex-wrap:wrap; }
+    .quiz-meta span { display:flex; align-items:center; gap:8px; }
+    .quiz-meta i { color:#f7c948; }
+    .user-badge { background:#f7c94822; border:1px solid #f7c948; padding:4px 16px; border-radius:40px; color:#f7c948; font-weight:600; }
+    .live-badge { background:#e53e3e; color:white; font-size:0.6rem; font-weight:700; padding:2px 10px; border-radius:40px; animation:pulse 1.5s infinite; }
+    @keyframes pulse { 0%{opacity:1;} 50%{opacity:0.4;} 100%{opacity:1;} }
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
+    .dashboard { display:grid; grid-template-columns:1fr 280px 280px; gap:24px; margin-top:8px; }
+    @media (max-width:1200px) { .dashboard { grid-template-columns:1fr 280px; } .summary-col { order:2; } .leaderboard-col { order:3; } }
+    @media (max-width:850px) { .dashboard { grid-template-columns:1fr; } .summary-col, .leaderboard-col { order:0; } }
+
+    .question-area { background:#222a3e; border-radius:32px; padding:28px; border:1px solid #323d5a; }
+    .question-progress { display:flex; justify-content:space-between; color:#a4b9e0; font-weight:500; margin-bottom:18px; font-size:0.95rem; }
+    .question-progress .q-counter { background:#2e3750; padding:6px 18px; border-radius:40px; color:white; }
+    .question-text { color:#edf2ff; font-size:1.5rem; font-weight:500; line-height:1.4; margin-bottom:28px; min-height:4rem; }
+    .options-grid { display:flex; flex-direction:column; gap:12px; margin-bottom:28px; }
+    .option-item { background:#28304a; border-radius:60px; padding:14px 24px; color:#d6e2ff; font-weight:500; border:2px solid transparent; display:flex; align-items:center; gap:14px; cursor:pointer; box-shadow:0 4px 0 #0e121f; transition:0.15s; }
+    .option-item:hover { background:#323d5e; transform:scale(1.01); }
+    .option-item .letter { background:#363f5e; border-radius:40px; width:36px; height:36px; display:flex; align-items:center; justify-content:center; font-weight:700; color:white; flex-shrink:0; }
+    .option-item.selected { border-color:#f7c948; background:#2f3a5a; box-shadow:0 0 0 2px #f7c94855; }
+    .option-item.correct-highlight { border-color:#3dd68c; background:#1f3a2e; box-shadow:0 0 0 2px #3dd68c55; }
+    .option-item.wrong-highlight { border-color:#f87171; background:#3f2626; box-shadow:0 0 0 2px #f8717155; }
+    .option-item .answer-stat { margin-left:auto; background:#1b2236; padding:4px 14px; border-radius:40px; font-size:0.85rem; color:#b3c7f0; white-space:nowrap; }
+    .option-item .answer-stat i { margin-right:6px; color:#f7c948; }
+    .option-item.disabled { cursor:default; opacity:0.7; }
+    .option-item.disabled:hover { transform:none; background:#28304a; }
+
+    .nav-buttons { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-top:8px; }
+    .btn { background:#2e3a57; border:none; border-radius:60px; padding:12px 28px; color:white; font-weight:600; display:inline-flex; align-items:center; gap:10px; font-size:1rem; cursor:pointer; border:1px solid #3f4b6b; box-shadow:0 6px 0 #101624; flex:1 1 auto; justify-content:center; }
+    .btn-primary { background:#f7c948; color:#141b2b; border-color:#f7c948; box-shadow:0 6px 0 #a07f2a; }
+    .btn-primary i { color:#141b2b; }
+    .btn:active { transform:translateY(4px); box-shadow:0 2px 0 #101624; }
+    .btn:disabled { opacity:0.4; transform:translateY(2px); box-shadow:0 3px 0 #101624; pointer-events:none; }
+
+    .toast-msg { color:#b8ccf0; font-size:0.9rem; padding:6px 4px; }
+    .correct-stats { margin-top:18px; background:#111b2e; border-radius:40px; padding:12px 16px; border:1px solid #2f3a5a; display:flex; justify-content:space-between; align-items:center; color:#b8ccf0; }
+    .correct-stats .num-correct { background:#1f2842; padding:4px 16px; border-radius:40px; color:#3dd68c; font-weight:700; }
+
+    .summary-col { background:#1a2135; border-radius:32px; padding:24px 18px 20px; border:1px solid #303b58; height:fit-content; }
+    .summary-col h2 { color:#f0f4ff; font-size:1.2rem; font-weight:600; display:flex; align-items:center; gap:10px; margin-bottom:16px; border-bottom:1px solid #2f3a57; padding-bottom:12px; }
+    .summary-col h2 i { color:#f7c948; }
+    .summary-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px 10px; max-height:480px; overflow-y:auto; padding-right:4px; }
+    .summary-grid::-webkit-scrollbar { width:4px; }
+    .summary-grid::-webkit-scrollbar-track { background:#151d2f; border-radius:10px; }
+    .summary-grid::-webkit-scrollbar-thumb { background:#f7c948; border-radius:10px; }
+    .summary-item { background:#242d47; border-radius:20px; padding:8px 6px; text-align:center; color:#d3dfff; border:1px solid #35405f; font-size:0.8rem; }
+    .summary-item .q-label { font-weight:600; color:#b0c4ea; font-size:0.7rem; display:block; }
+    .summary-item .q-correct { font-weight:700; color:#3dd68c; font-size:1.1rem; }
+    .summary-item .q-total { color:#7a8bb0; font-size:0.7rem; }
+    .summary-item.highlight { border-color:#f7c948; background:#2f3a5a; }
+    .summary-item .my-answer { display:block; font-size:0.65rem; margin-top:2px; }
+    .summary-item .my-answer.correct { color:#3dd68c; }
+    .summary-item .my-answer.wrong { color:#f87171; }
+
+    .leaderboard-col { background:#1a2135; border-radius:32px; padding:24px 18px 20px; border:1px solid #303b58; height:fit-content; }
+    .leaderboard-col h2 { color:#f0f4ff; font-size:1.2rem; font-weight:600; display:flex; align-items:center; gap:10px; margin-bottom:16px; border-bottom:1px solid #2f3a57; padding-bottom:12px; }
+    .leaderboard-col h2 i { color:#f7c948; }
+    .lb-list { display:flex; flex-direction:column; gap:6px; max-height:480px; overflow-y:auto; padding-right:4px; }
+    .lb-list::-webkit-scrollbar { width:4px; }
+    .lb-list::-webkit-scrollbar-track { background:#151d2f; border-radius:10px; }
+    .lb-list::-webkit-scrollbar-thumb { background:#f7c948; border-radius:10px; }
+    .lb-item { display:flex; align-items:center; gap:10px; background:#242d47; padding:8px 14px 8px 10px; border-radius:40px; color:#d3dfff; border:1px solid #35405f; font-size:0.9rem; }
+    .lb-item .rank { font-weight:700; color:#f7c948; width:22px; text-align:center; font-size:0.85rem; }
+    .lb-item .name { flex:1; font-weight:500; font-size:0.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .lb-item .score { background:#111a2b; padding:2px 12px; border-radius:40px; font-weight:700; color:#f7c948; font-size:0.8rem; }
+    .lb-item.me { background:#f7c94822; border:1px solid #f7c948; color:white; }
+    .lb-empty { color:#7a8bb0; text-align:center; padding:30px 0; font-style:italic; }
+
+    .sim-bar { margin-top:28px; display:flex; flex-wrap:wrap; align-items:center; gap:14px; background:#141c2e; padding:14px 22px; border-radius:60px; border:1px solid #2c3857; }
+    .sim-bar span { color:#b0c4ea; font-weight:500; font-size:0.9rem; }
+    .sim-bar .btn-small { background:#2f3b5c; border:none; color:white; padding:8px 20px; border-radius:40px; font-weight:600; font-size:0.8rem; cursor:pointer; border:1px solid #47577c; box-shadow:0 4px 0 #0a1120; display:inline-flex; align-items:center; gap:8px; }
+    .sim-bar .btn-small:active { transform:translateY(3px); box-shadow:0 1px 0 #0a1120; }
+    .sim-bar .btn-small i { color:#f7c948; }
+    .reset-btn { background:#3d2c3c; border-color:#7a4b5a; }
+    .exit-btn { background:#3d2c3c; border-color:#7a4b5a; }
+    .sim-bar .status-dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#3dd68c; animation:pulse 1.5s infinite; }
+  </style>
+</head>
+<body>
+
+<div class="container" id="app">
+
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen">
+    <h1><i class="fas fa-bolt"></i> LIVE QUIZ</h1>
+    <p>📚 Etika AI dalam Pendidikan · 15 Soalan</p>
+    <div class="login-box">
+      <label><i class="fas fa-user"></i> Masukkan Nama Anda</label>
+      <input type="text" id="studentName" placeholder="cth: Ahmad bin Ali" maxlength="30">
+      <div id="loginError">⚠️ Sila masukkan nama anda</div>
+      <button class="btn-start" id="startQuizBtn"><i class="fas fa-play"></i> MULA QUIZ</button>
+    </div>
+  </div>
+
+  <!-- MAIN QUIZ -->
+  <div id="mainQuiz">
+    <div class="header">
+      <h1><i class="fas fa-bolt"></i> LIVE QUIZ</h1>
+      <div class="quiz-meta">
+        <span><i class="fas fa-users"></i> <span id="studentCountDisplay">0</span> pelajar</span>
+        <span><i class="fas fa-list-ol"></i> 15 soalan</span>
+        <span class="live-badge"><i class="fas fa-circle" style="color:#3dd68c;font-size:0.5rem;"></i> LIVE</span>
+        <span class="user-badge"><i class="fas fa-user"></i> <span id="userNameDisplay">-</span></span>
+      </div>
+    </div>
+
+    <div class="dashboard">
+      <div class="question-area">
+        <div class="question-progress">
+          <span class="q-counter" id="qCounter">1 / 15</span>
+          <span id="qStatus"><i class="fas fa-check-circle" style="color:#3dd68c;"></i> Telah jawab: 0</span>
+        </div>
+        <div class="question-text" id="questionText">Memuatkan...</div>
+        <div class="options-grid" id="optionsContainer"></div>
+        <div class="nav-buttons">
+          <button class="btn" id="prevBtn" disabled><i class="fas fa-arrow-left"></i> Sebelum</button>
+          <button class="btn btn-primary" id="nextBtn"><i class="fas fa-arrow-right"></i> Seterusnya</button>
+        </div>
+        <div class="toast-msg" id="toastMsg"><i class="fas fa-info-circle"></i> Klik pilihan untuk menjawab</div>
+        <div class="correct-stats">
+          <span><i class="fas fa-check-circle" style="color:#3dd68c;"></i> Jawapan betul untuk soalan ini</span>
+          <span class="num-correct" id="numCorrect">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="summary-col">
+        <h2><i class="fas fa-list-check"></i> Ringkasan Soalan</h2>
+        <div class="summary-grid" id="summaryGrid"></div>
+        <div style="margin-top:12px; color:#7a8bb0; font-size:0.75rem; text-align:center;">
+          <i class="fas fa-check-circle" style="color:#3dd68c;"></i> Betul · <i class="fas fa-times-circle" style="color:#f87171;"></i> Salah
+        </div>
+      </div>
+
+      <div class="leaderboard-col">
+        <h2><i class="fas fa-trophy"></i> Kedudukan <span class="live-badge">LIVE</span></h2>
+        <div class="lb-list" id="leaderboardList">
+          <div class="lb-empty"><i class="fas fa-user-graduate"></i> Tiada pelajar</div>
+        </div>
+        <div style="margin-top:16px; background:#111b2e; border-radius:40px; padding:10px 14px; border:1px solid #2f3a5a;">
+          <div style="display:flex; justify-content:space-between; color:#9eb2db; font-size:0.8rem;">
+            <span><i class="fas fa-users"></i> Telah jawab soalan ini</span>
+            <span id="answeredCount">0 / 0</span>
+          </div>
+          <div style="margin-top:4px; background:#1f2842; border-radius:40px; height:5px; overflow:hidden;">
+            <div id="answeredProgress" style="width:0%; height:100%; background:#f7c948; border-radius:40px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sim-bar">
+      <span><span class="status-dot"></span> <span id="onlineCountDisplay">0</span> dalam talian</span>
+      <button class="btn-small reset-btn" id="resetBtn"><i class="fas fa-undo-alt"></i> Reset</button>
+      <button class="btn-small exit-btn" id="exitBtn"><i class="fas fa-sign-out-alt"></i> Keluar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  // 🔥 MASUKKAN FIREBASE CONFIG ANDA DI SINI 🔥
+  // ============================================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyCx86wbDxKIT1XUva-otliVdGDCvXxzu4",
+    authDomain: "etika-ai-test.firebaseapp.com",
+    databaseURL: "https://etika-ai-test-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "etika-ai-test",
+    storageBucket: "etika-ai-test.firebasestorage.app",
+    messagingSenderId: "362169095296",
+    appId: "1:362169095296:web:13dd4e1fc273bbdb04265"
+  };
+  // ============================================================
+
+  // Initialize Firebase
+  firebase.initializeApp(firebaseConfig);
+  const database = firebase.database();
+
+  // ===== SOALAN =====
+  const QUESTIONS = [
+    { question: "1. Apakah tujuan utama etika AI dalam pendidikan?", options: ["A. Menggantikan peranan guru sepenuhnya", "B. Membantu guru menggunakan AI secara bijak, selamat dan bertanggungjawab", "C. Membolehkan murid menyalin jawapan AI", "D. Menggunakan AI tanpa semakan guru"], correct: 1 },
+    { question: "2. Apakah maksud penggunaan AI yang berintegriti?", options: ["A. Menyalin bulat-bulat jawapan AI", "B. Menggunakan AI untuk mendapatkan idea, kemudian menyemak dan mengolah semula dengan pemahaman sendiri", "C. Menyerahkan tugasan AI tanpa membaca", "D. Mengaku hasil AI sebagai hasil sendiri sepenuhnya"], correct: 0 },
+    { question: "3. Antara berikut, yang manakah contoh plagiarisme AI?", options: ["A. Murid meminta AI menerangkan konsep", "B. Murid menulis semula jawapan dengan ayat sendiri", "C. Murid copy-paste jawapan AI dan hantar sebagai tugasan sendiri", "D. Murid menyatakan bahawa idea awal dibantu oleh AI"], correct: 2 },
+    { question: "4. Apakah tindakan yang sesuai apabila murid menggunakan AI untuk tugasan?", options: ["A. Terima sahaja semua jawapan AI", "B. Larang semua penggunaan AI tanpa penerangan", "C. Minta murid menyemak, memahami dan menyatakan rujukan penggunaan AI", "D. Suruh murid padam semua bukti penggunaan AI"], correct: 3 },
+    { question: "5. Dalam konteks laporan eksperimen STEM, apakah risiko jika murid menggunakan AI tanpa menjalankan eksperimen sebenar?", options: ["A. Murid akan lebih cepat siap tugasan", "B. Murid tidak melalui proses pemerhatian, merekod data dan membuat kesimpulan sebenar", "C. Murid dapat markah lebih tinggi secara automatik", "D. Guru tidak perlu menyemak laporan"], correct: 1 },
+    { question: "6. Apakah contoh maklumat murid yang tidak sesuai dimasukkan terus ke dalam AI?", options: ["A. Tajuk topik pembelajaran", "B. Objektif pembelajaran", "C. Nama penuh murid dan nombor kad pengenalan", "D. Cadangan aktiviti pengukuhan"], correct: 2 },
+    { question: "7. Apakah maksud “anonymize” data murid?", options: ["A. Menambah gambar murid dalam AI", "B. Menukar atau membuang maklumat yang boleh mengenal pasti murid", "C. Menyimpan semua data murid dalam AI", "D. Menghantar markah murid bersama nama penuh"], correct: 1 },
+    { question: "8. Ayat manakah yang lebih selamat digunakan dalam AI?", options: ["A. “Ali bin Ahmad, No. KP 051212-08-1234, gagal ujian Fizik.”", "B. “Murid A, Tahun 5, lemah dalam topik litar elektrik. Cadangkan aktiviti pemulihan.”", "C. “Ini gambar murid saya, analisis emosinya.”", "D. “Senarai nama penuh murid bersama markah peperiksaan.”"], correct: 1 },
+    { question: "9. Mengapakah guru perlu menyemak fakta daripada AI?", options: ["A. AI sentiasa salah", "B. AI boleh memberikan jawapan yang nampak yakin tetapi tidak semestinya tepat", "C. AI tidak boleh membantu pendidikan", "D. AI hanya sesuai untuk murid sekolah menengah"], correct: 0 },
+    { question: "10. Apakah maksud bias dalam AI?", options: ["A. AI sentiasa neutral dan adil", "B. AI hanya memberi jawapan dalam Bahasa Inggeris", "C. AI mungkin memberi jawapan berat sebelah berdasarkan data latihannya", "D. AI tidak boleh menjawab soalan guru"], correct: 2 },
+    { question: "11. Antara berikut, yang manakah contoh bias AI dalam pendidikan STEM?", options: ["A. AI menyenaraikan pelbagai saintis lelaki dan wanita dari pelbagai negara", "B. AI hanya menyenaraikan saintis lelaki Eropah dan terlepas tokoh wanita atau saintis Asia", "C. AI mencadangkan aktiviti eksperimen yang selamat", "D. AI meminta guru menyemak sumber"], correct: 1 },
+    { question: "12. Apakah peranan utama guru apabila menggunakan AI dalam PdP?", options: ["A. Menyerahkan semua keputusan kepada AI", "B. Menjadi pengguna bijak, penyemak, penapis dan pembimbing murid", "C. Menggunakan AI tanpa membaca hasilnya", "D. Menggalakkan murid copy-paste jawapan"], correct: 3 },
+    { question: "13. Apakah amalan 3S sebelum menggunakan bahan AI?", options: ["A. Simpan, Salin, Sebar", "B. Semak Fakta, Semak Kesesuaian Umur, Semak Nilai & Bias", "C. Soal, Suruh, Siap", "D. Saring, Sorok, Serah"], correct: 1 },
+    { question: "14. Apakah tindakan guru jika AI menghasilkan kandungan yang terlalu dewasa atau tidak sesuai umur murid?", options: ["A. Terus gunakan kerana AI yang hasilkan", "B. Ubah suai dan tapis kandungan sebelum digunakan", "C. Beri terus kepada murid tanpa semakan", "D. Minta murid menilai sendiri"], correct: 0 },
+    { question: "15. Apakah mesej utama ceramah etika AI kepada guru?", options: ["A. AI menggantikan guru", "B. AI boleh digunakan tanpa had", "C. AI membantu guru, tetapi guru mesti membimbing, menyemak dan menggunakan AI secara beretika", "D. Semua murid mesti dilarang menggunakan AI"], correct: 2 }
+  ];
+
+  // ===== STATE =====
+  let currentUser = null;
+  let currentQ = 0;
+  let allStudents = {};
+  let myAnswers = new Array(QUESTIONS.length).fill(null);
+
+  // DOM
+  const loginScreen = document.getElementById('loginScreen');
+  const mainQuiz = document.getElementById('mainQuiz');
+  const studentNameInput = document.getElementById('studentName');
+  const startBtn = document.getElementById('startQuizBtn');
+  const loginError = document.getElementById('loginError');
+  const userNameDisplay = document.getElementById('userNameDisplay');
+  const qCounter = document.getElementById('qCounter');
+  const qStatus = document.getElementById('qStatus');
+  const questionText = document.getElementById('questionText');
+  const optionsContainer = document.getElementById('optionsContainer');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const leaderboardList = document.getElementById('leaderboardList');
+  const answeredCount = document.getElementById('answeredCount');
+  const answeredProgress = document.getElementById('answeredProgress');
+  const toastMsg = document.getElementById('toastMsg');
+  const numCorrect = document.getElementById('numCorrect');
+  const summaryGrid = document.getElementById('summaryGrid');
+  const studentCountDisplay = document.getElementById('studentCountDisplay');
+  const onlineCountDisplay = document.getElementById('onlineCountDisplay');
+
+  // ===== FIREBASE FUNCTIONS =====
+  function saveAnswerToFirebase(studentName, questionIndex, answerIndex) {
+    const ref = database.ref(`students/${studentName}/answers/${questionIndex}`);
+    ref.set(answerIndex);
+  }
+
+  function saveStudentToFirebase(studentName) {
+    const ref = database.ref(`students/${studentName}`);
+    ref.set({ name: studentName });
+  }
+
+  function listenToStudents() {
+    const studentsRef = database.ref('students');
+    studentsRef.on('value', (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        allStudents = data;
+      } else {
+        allStudents = {};
+      }
+      const count = Object.keys(allStudents).length;
+      studentCountDisplay.textContent = count;
+      onlineCountDisplay.textContent = count;
+      renderQuestion();
+      renderSummary();
+      renderLeaderboard();
+    });
+  }
+
+  function listenToMyAnswers(studentName) {
+    const ref = database.ref(`students/${studentName}/answers`);
+    ref.on('value', (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        for (let i = 0; i < QUESTIONS.length; i++) {
+          if (data[i] !== undefined && data[i] !== null) {
+            myAnswers[i] = data[i];
+          }
+        }
+        renderQuestion();
+        renderSummary();
+        renderLeaderboard();
+      }
+    });
+  }
+
+  function getStudentAnswers(studentName) {
+    const student = allStudents[studentName];
+    if (!student) return new Array(QUESTIONS.length).fill(null);
+    if (!student.answers) return new Array(QUESTIONS.length).fill(null);
+    return student.answers;
+  }
+
+  function getStudentScore(studentName) {
+    const answers = getStudentAnswers(studentName);
+    let score = 0;
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      if (answers[i] !== null && answers[i] !== undefined && answers[i] === QUESTIONS[i].correct) {
+        score++;
+      }
+    }
+    return score;
+  }
+
+  // ===== RENDER =====
+  function renderQuestion() {
+    const q = QUESTIONS[currentQ];
+    if (!q) return;
+    questionText.textContent = q.question;
+    qCounter.textContent = `${currentQ+1} / ${QUESTIONS.length}`;
+
+    const optCount = [0,0,0,0];
+    let answeredTotal = 0;
+    let correctTotal = 0;
+    for (let name in allStudents) {
+      const answers = getStudentAnswers(name);
+      const ans = answers[currentQ];
+      if (ans !== null && ans !== undefined && ans >= 0 && ans < 4) {
+        optCount[ans]++;
+        answeredTotal++;
+        if (ans === q.correct) correctTotal++;
+      }
+    }
+
+    const myAns = myAnswers[currentQ];
+    const letters = ['A','B','C','D'];
+    let html = '';
+    for (let i = 0; i < q.options.length; i++) {
+      const count = optCount[i] || 0;
+      const pct = answeredTotal > 0 ? Math.round((count / answeredTotal) * 100) : 0;
+      let cls = 'option-item';
+      if (myAns !== null && myAns !== undefined) {
+        cls += ' disabled';
+        if (i === q.correct) cls += ' correct-highlight';
+        else if (count > 0 && i !== q.correct) cls += ' wrong-highlight';
+        if (i === myAns) cls += ' selected';
+      }
+      html += `
+        <div class="${cls}" data-optindex="${i}">
+          <span class="letter">${letters[i]}</span>
+          <span>${q.options[i]}</span>
+          <span class="answer-stat"><i class="fas fa-user"></i> ${count} (${pct}%)</span>
+        </div>
+      `;
+    }
+    optionsContainer.innerHTML = html;
+
+    if (myAns === null || myAns === undefined) {
+      document.querySelectorAll('.option-item:not(.disabled)').forEach(el => {
+        el.addEventListener('click', function() {
+          const idx = parseInt(this.dataset.optindex);
+          handleAnswer(idx);
+        });
+      });
+    }
+
+    numCorrect.textContent = `${correctTotal} / ${Object.keys(allStudents).length}`;
+    answeredCount.textContent = `${answeredTotal} / ${Object.keys(allStudents).length}`;
+    const pctAll = Object.keys(allStudents).length > 0 ? Math.round((answeredTotal / Object.keys(allStudents).length) * 100) : 0;
+    answeredProgress.style.width = pctAll + '%';
+
+    const answeredMe = Object.values(allStudents).filter(s => {
+      const ans = s.answers ? s.answers[currentQ] : null;
+      return ans !== null && ans !== undefined;
+    }).length;
+    qStatus.innerHTML = `<i class="fas fa-check-circle" style="color:#3dd68c;"></i> Telah jawab: ${answeredMe}`;
+
+    prevBtn.disabled = (currentQ === 0);
+    nextBtn.disabled = (currentQ === QUESTIONS.length - 1);
+
+    if (myAns !== null && myAns !== undefined) {
+      toastMsg.innerHTML = `<i class="fas fa-check-circle" style="color:#3dd68c;"></i> Anda telah menjawab soalan ini.`;
+    } else {
+      toastMsg.innerHTML = `<i class="fas fa-info-circle"></i> Klik pilihan untuk menjawab.`;
+    }
+  }
+
+  function renderSummary() {
+    let html = '';
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      let correctCount = 0;
+      for (let name in allStudents) {
+        const answers = getStudentAnswers(name);
+        if (answers[i] !== null && answers[i] !== undefined && answers[i] === q.correct) correctCount++;
+      }
+      const isActive = (i === currentQ);
+      let myStatus = '';
+      if (myAnswers[i] !== null && myAnswers[i] !== undefined) {
+        const isCorrect = myAnswers[i] === q.correct;
+        myStatus = `<span class="my-answer ${isCorrect ? 'correct' : 'wrong'}">${isCorrect ? '✅' : '❌'}</span>`;
+      }
+      html += `
+        <div class="summary-item ${isActive ? 'highlight' : ''}">
+          <span class="q-label">S${i+1}</span>
+          <span class="q-correct">${correctCount}</span>
+          <span class="q-total">/ ${Object.keys(allStudents).length}</span>
+          ${myStatus}
+        </div>
+      `;
+    }
+    summaryGrid.innerHTML = html;
+  }
+
+  function renderLeaderboard() {
+    const sorted = Object.keys(allStudents).sort((a,b) => {
+      const scoreA = getStudentScore(a);
+      const scoreB = getStudentScore(b);
+      return scoreB - scoreA || a.localeCompare(b);
+    });
+    let html = '';
+    if (sorted.length === 0) {
+      html = `<div class="lb-empty"><i class="fas fa-user-graduate"></i> Tiada pelajar</div>`;
+    } else {
+      const top = sorted.slice(0, 20);
+      for (let i = 0; i < top.length; i++) {
+        const name = top[i];
+        const rank = i+1;
+        let medal = '';
+        if (rank === 1) medal = '🥇';
+        else if (rank === 2) medal = '🥈';
+        else if (rank === 3) medal = '🥉';
+        const isMe = currentUser && name === currentUser;
+        const cls = isMe ? 'lb-item me' : 'lb-item';
+        html += `
+          <div class="${cls}">
+            <span class="rank">${medal || rank}</span>
+            <span class="name">${name}</span>
+            <span class="score">${getStudentScore(name)}</span>
+          </div>
+        `;
+      }
+      if (sorted.length > 20) {
+        html += `<div style="color:#6a7fa0; text-align:center; font-size:0.75rem; padding-top:6px;">+ ${sorted.length-20} orang</div>`;
+      }
+    }
+    leaderboardList.innerHTML = html;
+  }
+
+  function handleAnswer(optionIndex) {
+    if (!currentUser) return;
+    if (myAnswers[currentQ] !== null && myAnswers[currentQ] !== undefined) return;
+    myAnswers[currentQ] = optionIndex;
+    saveAnswerToFirebase(currentUser, currentQ, optionIndex);
+    renderQuestion();
+    renderSummary();
+    renderLeaderboard();
+  }
+
+  function refreshUI() {
+    renderQuestion();
+    renderSummary();
+    renderLeaderboard();
+  }
+
+  function goToPrev() {
+    if (currentQ > 0) { currentQ--; refreshUI(); }
+  }
+  function goToNext() {
+    if (currentQ < QUESTIONS.length - 1) { currentQ++; refreshUI(); }
+  }
+
+  function resetAll() {
+    if (!confirm('Reset semua jawapan pelajar?')) return;
+    const ref = database.ref('students');
+    ref.remove().then(() => {
+      myAnswers = new Array(QUESTIONS.length).fill(null);
+      currentQ = 0;
+      toastMsg.innerHTML = `<i class="fas fa-undo-alt"></i> Semua data telah direset.`;
+      refreshUI();
+    });
+  }
+
+  function exitQuiz() {
+    mainQuiz.style.display = 'none';
+    loginScreen.style.display = 'flex';
+    currentUser = null;
+    database.ref('students').off();
+    if (currentUser) {
+      database.ref(`students/${currentUser}/answers`).off();
+    }
+  }
+
+  function startQuiz() {
+    const name = studentNameInput.value.trim();
+    if (!name) {
+      loginError.style.display = 'block';
+      return;
+    }
+    loginError.style.display = 'none';
+    currentUser = name;
+    userNameDisplay.textContent = name;
+    myAnswers = new Array(QUESTIONS.length).fill(null);
+    saveStudentToFirebase(name);
+    loginScreen.style.display = 'none';
+    mainQuiz.style.display = 'block';
+    currentQ = 0;
+    listenToStudents();
+    listenToMyAnswers(name);
+    toastMsg.innerHTML = `<i class="fas fa-check-circle" style="color:#3dd68c;"></i> Selamat datang, ${name}!`;
+  }
+
+  function init() {
+    startBtn.addEventListener('click', startQuiz);
+    studentNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') startQuiz();
+    });
+    prevBtn.addEventListener('click', goToPrev);
+    nextBtn.addEventListener('click', goToNext);
+    document.getElementById('resetBtn').addEventListener('click', resetAll);
+    document.getElementById('exitBtn').addEventListener('click', exitQuiz);
+    document.addEventListener('keydown', (e) => {
+      if (mainQuiz.style.display !== 'block') return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); goToPrev(); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); goToNext(); }
+    });
+    loginScreen.style.display = 'flex';
+    mainQuiz.style.display = 'none';
+  }
+
+  init();
+</script>
+</body>
+</html>
